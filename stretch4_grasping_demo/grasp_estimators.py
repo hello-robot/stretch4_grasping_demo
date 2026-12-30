@@ -1,7 +1,7 @@
 import numpy as np
 import cv2
-from stretch4_gripper_modeling_and_control import gripper_camera as gc
-import visual_servo_fsm_params as vp
+from stretch4_compliant_gripper import gripper_camera as gc
+from stretch4_grasping_demo import visual_servo_fsm_params as vp
 
 class GraspTarget:
     def __init__(self, grasp_width, grasp_axis_3d, center_3d, left_contact_3d, right_contact_3d):

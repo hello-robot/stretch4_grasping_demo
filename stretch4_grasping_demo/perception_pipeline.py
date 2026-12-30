@@ -1,9 +1,9 @@
 import numpy as np
-import vlm_utils as vlm
-import sam2_utils as sam2
-from stretch4_gripper_modeling_and_control import gripper_camera as gc
-import visual_servo_fsm_params as vp
-from perception_utils import get_median_object_depth
+from stretch4_grasping_demo import vlm_utils as vlm
+from stretch4_grasping_demo import sam2_utils as sam2
+from stretch4_compliant_gripper import gripper_camera as gc
+from stretch4_grasping_demo import visual_servo_fsm_params as vp
+from stretch4_grasping_demo.perception_utils import get_median_object_depth
 
 class PerceptionPipeline:
     def __init__(self, tracker, grasp_estimator, molmo_proc, molmo_model, args):
@@ -48,7 +48,7 @@ class PerceptionPipeline:
         target_grasp = None
         _, centroid = vlm.compute_look_at_rot_velocities(last_mask, W, H, vp.KP_YAW, vp.KP_PITCH, image_servo_mode='image_center_to_object') if getattr(vlm, 'compute_look_at_rot_velocities', None) else (None, None)
         if centroid is None:
-            from perception_utils import compute_look_at_rot_velocities
+            from stretch4_grasping_demo.perception_utils import compute_look_at_rot_velocities
             _, centroid = compute_look_at_rot_velocities(last_mask, W, H, vp.KP_YAW, vp.KP_PITCH, image_servo_mode='image_center_to_object')
         
         median_depth = get_median_object_depth(last_mask, depth_image)

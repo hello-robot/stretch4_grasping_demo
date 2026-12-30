@@ -1,10 +1,10 @@
 import time
 from enum import Enum
 import numpy as np
-import visual_servo_fsm_params as vp
-from perception_utils import compute_look_at_rot_velocities, get_median_object_depth
-from perception_utils import compute_3d_look_at_rot_velocities, compute_3d_align_rot_velocities
-from stretch4_gripper_modeling_and_control import gripper_camera as gc
+from stretch4_grasping_demo import visual_servo_fsm_params as vp
+from stretch4_grasping_demo.perception_utils import compute_look_at_rot_velocities, get_median_object_depth
+from stretch4_grasping_demo.perception_utils import compute_3d_look_at_rot_velocities, compute_3d_align_rot_velocities
+from stretch4_compliant_gripper import gripper_camera as gc
 import sys
 
 class State(Enum):
@@ -98,7 +98,7 @@ class TrackingState(BaseState):
         ui_manager = context['ui_manager']
         rgb_camera_info = context.get('rgb_camera_info')
         # Re-extract scaled camera info properly since ui_manager expects it
-        import visualization_utils as vu
+        from stretch4_grasping_demo import visualization_utils as vu
         _, scaled_camera_info = vu.apply_display_scale(context['rgb_image'], fsm.args.display_scale, camera_info=rgb_camera_info)
 
         last_mask, target_lost, target_grasp = perception_pipeline.update_tracking_and_grasp(

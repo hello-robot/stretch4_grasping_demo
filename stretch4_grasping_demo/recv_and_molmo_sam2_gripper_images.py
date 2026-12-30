@@ -13,19 +13,14 @@ import torch
 import sys
 import textwrap
 
-# Ensure to load local gripper networking file
-try:
-    from stretch4_gripper_modeling_and_control import gripper_networking as gn
-    import visualization_utils as vu
-except ImportError:
-    pass # Assume gripper_networking is correctly provided in environment
+from stretch4_grasping_demo import visualization_utils as vu
+from stretch4_grasping_demo import shared_arguments
 
-import shared_arguments
-
-from stretch4_gripper_modeling_and_control import telemetry_utils as tu
-from stretch4_gripper_modeling_and_control.fingertip_visualizer import FingertipVisualizer
-from stretch4_gripper_modeling_and_control.visualization_utils import draw_predicted_frames
-from stretch4_gripper_modeling_and_control import aruco_to_fingertips as af
+from stretch4_compliant_gripper import network_utils as nu
+from stretch4_compliant_gripper import telemetry_utils as tu
+from stretch4_compliant_gripper.fingertip_visualizer import FingertipVisualizer
+from stretch4_compliant_gripper.visualization_utils import draw_predicted_frames
+from stretch4_compliant_gripper import aruco_to_fingertips as af
 
 def extract_points(text, width, height):
     """
@@ -183,7 +178,9 @@ def main():
     )
     shared_arguments.add_shared_arguments(parser)
     vu.add_display_scale_argument(parser)
+    nu.add_network_args(parser, ports=['images'], connect_to='robot')
     args = parser.parse_args()
+    nu.check_network_args(parser, args)
 
     sub_context = zmq.Context()
     socket = sub_context.socket(zmq.SUB)
@@ -192,11 +189,7 @@ def main():
     socket.setsockopt(zmq.RCVHWM, 1)
     socket.setsockopt(zmq.CONFLATE, 1)
     
-    if args.remote:
-        address = 'tcp://' + gn.robot_ip + ':' + str(gn.gripper_and_joints_port)
-    else:
-        address = 'tcp://127.0.0.1:' + str(gn.gripper_and_joints_port)
-        
+    address = nu.connect_address(args.remote, args.robot_ip, args.images_port)
     print(f"Connecting ZMQ Subscriber to {address}")
     socket.connect(address)
 
@@ -204,12 +197,12 @@ def main():
     first_msg = socket.recv_pyobj()
     robot_id = first_msg.get('robot_id')
     if not robot_id:
-        raise ValueError("The first telemetry message did not contain a 'robot_id'. Ensure send_gripper_images_and_joint_states.py is up to date.")
+        raise ValueError("The first telemetry message did not contain a 'robot_id'. Ensure stretch_send_gripper_images_and_joint_states is up to date.")
     print(f"Received robot_id '{robot_id}' from telemetry.")
 
     args = shared_arguments.resolve_model_path(args, robot_id)
 
-    import sam2_utils as sam2
+    from stretch4_grasping_demo import sam2_utils as sam2
     # Load Models
     sam2_model, sam2_processor = sam2.load_sam2_model(args.sam2_model_id, args.tracking_mode)
     if sam2_model is None: return
