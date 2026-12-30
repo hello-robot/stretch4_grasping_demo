@@ -53,7 +53,6 @@ def main():
     vu.add_display_scale_argument(parser)
     nu.add_network_args(parser, ports=['images', 'cmd'], connect_to='robot')
     args = parser.parse_args()
-    nu.check_network_args(parser, args)
 
     # Setup Sockets
     sub_context = zmq.Context()
@@ -68,8 +67,9 @@ def main():
     cmd_socket.setsockopt(zmq.SNDHWM, 1)
     cmd_socket.setsockopt(zmq.RCVHWM, 1)
     
-    img_address = nu.connect_address(args.remote, args.robot_ip, args.images_port)
-    cmd_address = nu.bind_address(args.remote, args.cmd_port)
+    img_address = nu.connect_address(args.robot_ip, args.images_port)
+    # Connecting to a robot over the network means it must be able to connect back for commands
+    cmd_address = nu.bind_address(args.robot_ip is not None, args.cmd_port)
     print(f"Connecting Sub to {img_address} ... Binding Pub to {cmd_address}")
     socket.connect(img_address)
     cmd_socket.bind(cmd_address)

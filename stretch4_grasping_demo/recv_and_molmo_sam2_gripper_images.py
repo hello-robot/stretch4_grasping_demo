@@ -113,14 +113,6 @@ def load_molmo_model():
             print(f"Error: {e2}")
             return None, None
 
-    try:
-        model_cfg = "configs/sam2.1/sam2.1_hiera_l.yaml"
-        sam2 = build_sam2(model_cfg, weights_path, device='cuda', apply_postprocessing=False)
-        return sam2
-    except Exception as e:
-        print(f"Failed to load SAM 2 model: {e}")
-        return None
-
 def overlay_mask(image, mask):
     """
     Overlays generated mask onto the image with a static color.
@@ -180,7 +172,6 @@ def main():
     vu.add_display_scale_argument(parser)
     nu.add_network_args(parser, ports=['images'], connect_to='robot')
     args = parser.parse_args()
-    nu.check_network_args(parser, args)
 
     sub_context = zmq.Context()
     socket = sub_context.socket(zmq.SUB)
@@ -189,7 +180,7 @@ def main():
     socket.setsockopt(zmq.RCVHWM, 1)
     socket.setsockopt(zmq.CONFLATE, 1)
     
-    address = nu.connect_address(args.remote, args.robot_ip, args.images_port)
+    address = nu.connect_address(args.robot_ip, args.images_port)
     print(f"Connecting ZMQ Subscriber to {address}")
     socket.connect(address)
 

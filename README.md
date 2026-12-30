@@ -18,10 +18,10 @@ More details about the FSM and tunable parameters for the behaviors can be found
 
 ### Other Dependencies
 
-Please clone and install the following dependencies in the virtual environment associated with this package:
+This package depends on the following Stretch 4 packages, which the installation steps below install in the virtual environment associated with this package:
 
-- `stretch4_flying_gripper`: https://github.com/hello-robot/stretch4_flying_gripper
-- `stretch4_compliant_gripper`: https://github.com/hello-robot/stretch4_compliant_gripper
+- [`stretch4_flying_gripper`](https://github.com/hello-robot/stretch4_flying_gripper), installed with `pip install hello-robot-stretch4-flying-gripper`
+- [`stretch4_compliant_gripper`](https://github.com/hello-robot/stretch4_compliant_gripper), cloned next to this repository and installed in editable mode
 
 
 > [!NOTE]
@@ -41,12 +41,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 2. Install Local Repositories
+### 2. Install Stretch 4 Packages
 
-Install the related Stretch 4 packages in editable mode:
+Install the flying gripper package, then the compliant gripper package in editable mode:
 
 ```bash
-pip install -e ../stretch4_flying_gripper/
+pip install hello-robot-stretch4-flying-gripper
 ```
 
 ```bash
@@ -89,12 +89,12 @@ pip install --pre --force-reinstall torch torchvision torchaudio
 
 *(Note: Once a stable release of PyTorch with built-in cu128 or higher support becomes available, you can replace this with the standard stable installation command.)*
 
-### 3. Install Local Repositories
+### 3. Install Stretch 4 Packages
 
-Install the related Stretch 4 packages in editable mode:
+Install the flying gripper package, then the compliant gripper package in editable mode:
 
 ```bash
-pip install -e ../stretch4_flying_gripper/
+pip install hello-robot-stretch4-flying-gripper
 ```
 
 ```bash
@@ -120,9 +120,9 @@ After you have ensured that the robot and the remote computer are connected and 
 
 - `--robot_ip <robot_ip>` is the robot's IP address, given to the desktop commands that receive the robot's images.
 - `--remote_computer_ip <desktop_ip>` is the desktop's IP address, given to the robot's command receiver.
-- `--remote` makes the robot's image sender, and the desktop's gamepad sender, listen on all network interfaces so the other machine can connect.
+- `--remote` makes the robot's image sender, and the desktop's gamepad sender, listen on all network interfaces so the other machine can connect, instead of only on `127.0.0.1`.
 
-By default, each command uses `127.0.0.1`, so passing an IP address is what makes it use the network.
+`stretch_grasping_demo` both receives the robot's images and sends it commands, so given `--robot_ip` it also listens for the robot's command receiver on all network interfaces.
 
 The ports default to 4409 (images and joint states) and 4407 (gripper commands), and can be changed with `--images_port` and `--cmd_port` on both machines. Make sure a firewall does not block them, e.g. `sudo ufw allow 4409/tcp`.
 
