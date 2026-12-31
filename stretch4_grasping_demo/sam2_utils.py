@@ -4,32 +4,44 @@ import cv2
 import numpy as np
 import torch
 
-def load_sam2_model(model_id, tracking_mode):
-    print(f"Loading SAM 2.1 from Hugging Face ({model_id}) using {tracking_mode} mode...")
-    
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    
+from stretch4_grasping_demo.torch_device import select_device
+
+def load_sam2_model(model_id, tracking_mode, device=None, dtype=torch.float32):
+    """
+    Loads a SAM 2 family model and its processor from Hugging Face. Besides SAM 2 / 2.1
+    checkpoints, this accepts EdgeTAM checkpoints (such as yonigozlan/EdgeTAM-hf), a
+    lighter on-device variant of SAM 2 with the same interface.
+    """
+    from transformers import AutoConfig
+    device = device or select_device()
+    model_type = AutoConfig.from_pretrained(model_id).model_type
+    is_edgetam = model_type.startswith('edgetam')
+    family = 'EdgeTAM' if is_edgetam else 'SAM 2.1'
+    print(f"Loading {family} from Hugging Face ({model_id}) using {tracking_mode} mode on {device} ({dtype})...")
+
     if tracking_mode == 'image':
-        from transformers import Sam2Model, Sam2Processor
+        from transformers import Sam2Model, Sam2Processor, EdgeTamModel
+        model_class = EdgeTamModel if is_edgetam else Sam2Model
         try:
-            sam2_model = Sam2Model.from_pretrained(model_id).to(device)
+            sam2_model = model_class.from_pretrained(model_id, dtype=dtype).to(device).eval()
             sam2_processor = Sam2Processor.from_pretrained(model_id)
             return sam2_model, sam2_processor
         except Exception as e:
-            print(f"Failed to load SAM 2 Image Model: {e}")
+            print(f"Failed to load {family} Image Model: {e}")
             return None, None
-            
+
     elif tracking_mode in ['video', 'camera']:
-        from transformers import Sam2VideoModel, Sam2VideoProcessor
+        from transformers import Sam2VideoModel, Sam2VideoProcessor, EdgeTamVideoModel
+        model_class = EdgeTamVideoModel if is_edgetam else Sam2VideoModel
         try:
-            sam2_model = Sam2VideoModel.from_pretrained(model_id).to(device)
+            sam2_model = model_class.from_pretrained(model_id, dtype=dtype).to(device).eval()
             sam2_processor = Sam2VideoProcessor.from_pretrained(model_id)
             return sam2_model, sam2_processor
         except Exception as e:
-            print(f"Failed to load SAM 2 Video Model: {e}")
+            print(f"Failed to load {family} Video Model: {e}")
             print("Falling back to image mode...")
-            return load_sam2_model(model_id, 'image')
-            
+            return load_sam2_model(model_id, 'image', device, dtype)
+
     return None, None
 
 class SAM2Tracker:
@@ -45,7 +57,10 @@ class SAM2Tracker:
             self.processor = predictor
             
         self.tracking_mode = tracking_mode
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        # Run on whichever device and precision the model was loaded with.
+        first_param = next(self.model.parameters())
+        self.device = first_param.device
+        self.dtype = first_param.dtype
         
         self.last_mask = None
         
@@ -53,21 +68,35 @@ class SAM2Tracker:
         self.video_inference_session = None
         self.video_frame_idx = 0
         
-    def initialize_tracking(self, rgb_image, point):
-        input_points = [[[[float(point[0]), float(point[1])]]]]
-        input_labels = [[[1]]]
-        
+    def _preprocess(self, **kwargs):
+        # The fast image processors can resize and normalize on the GPU, which is much
+        # faster than doing it on the robot's busy CPU.
+        inputs = self.processor(return_tensors="pt", device=self.device, **kwargs).to(self.device)
+        inputs["pixel_values"] = inputs["pixel_values"].to(self.dtype)
+        return inputs
+
+    def initialize_tracking(self, rgb_image, point, box=None):
+        """
+        Starts tracking the object at pixel point (x, y). If box (x_min, y_min, x_max, y_max)
+        is given, it prompts the segmentation instead of point, which is more reliable
+        for objects whose center pixel is not on the object.
+        """
+        if box is not None:
+            prompt = {'input_boxes': [[[float(v) for v in box]]]}
+        else:
+            prompt = {'input_points': [[[[float(point[0]), float(point[1])]]]], 'input_labels': [[[1]]]}
+
         if self.tracking_mode == 'image':
-            inputs = self.processor(images=rgb_image, input_points=input_points, input_labels=input_labels, return_tensors="pt").to(self.device)
+            inputs = self._preprocess(images=rgb_image, **prompt)
             with torch.no_grad():
                 outputs = self.model(**inputs)
             self.last_mask = (outputs.pred_masks[0, 0, 0] > 0.0).cpu().numpy().squeeze()
             
         elif self.tracking_mode in ['video', 'camera']:
             self.video_frame_idx = 0
-            self.video_inference_session = self.processor.init_video_session(inference_device=self.device)
+            self.video_inference_session = self.processor.init_video_session(inference_device=self.device, dtype=self.dtype)
             
-            inputs = self.processor(images=[rgb_image], return_tensors="pt").to(self.device)
+            inputs = self._preprocess(images=[rgb_image])
             pixel_values = inputs["pixel_values"][0]
             
             self.video_inference_session.add_new_frame(pixel_values, frame_idx=self.video_frame_idx)
@@ -77,9 +106,8 @@ class SAM2Tracker:
                 self.video_inference_session,
                 frame_idx=self.video_frame_idx,
                 obj_ids=[1],
-                input_points=input_points,
-                input_labels=input_labels,
-                original_size=rgb_image.shape[:2]
+                original_size=rgb_image.shape[:2],
+                **prompt
             )
             
             # Propagate to get the mask
@@ -117,7 +145,7 @@ class SAM2Tracker:
                 
                 input_boxes = [[[[float(x_min), float(y_min), float(x_max), float(y_max)]]]]
                 
-                inputs = self.processor(images=rgb_image, input_boxes=input_boxes, return_tensors="pt").to(self.device)
+                inputs = self._preprocess(images=rgb_image, input_boxes=input_boxes)
                 with torch.no_grad():
                     outputs = self.model(**inputs)
                 self.last_mask = (outputs.pred_masks[0, 0, 0] > 0.0).cpu().numpy().squeeze()
@@ -128,7 +156,7 @@ class SAM2Tracker:
         elif self.tracking_mode in ['video', 'camera']:
             self.video_frame_idx += 1
             
-            inputs = self.processor(images=[rgb_image], return_tensors="pt").to(self.device)
+            inputs = self._preprocess(images=[rgb_image])
             pixel_values = inputs["pixel_values"][0]
             
             self.video_inference_session.add_new_frame(pixel_values, frame_idx=self.video_frame_idx)

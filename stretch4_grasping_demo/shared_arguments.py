@@ -1,13 +1,38 @@
 import argparse
 import os
 
+from stretch4_grasping_demo.open_vocab_detector import DEFAULT_DETECTOR_MODEL_ID
+
+REMOTE_SAM2_MODEL_ID = 'facebook/sam2.1-hiera-large'
+LOCAL_SAM2_MODEL_ID = 'yonigozlan/EdgeTAM-hf'
+
 def add_shared_arguments(parser: argparse.ArgumentParser):
     parser.add_argument('object_description', type=str, help='Text description of the object to track')
-    parser.add_argument('--sam2_model_id', type=str, default='facebook/sam2.1-hiera-large', help='Hugging Face model ID for SAM 2.1')
+    parser.add_argument('--local', action='store_true',
+                        help="Run perception on the robot's own computer instead of a remote desktop. Uses an "
+                             "open-vocabulary detector (OWLv2) instead of Molmo 2 to find the object, EdgeTAM "
+                             "instead of SAM 2.1 large to track it, and the robot's GPU (Intel Arc via PyTorch XPU, "
+                             "or NVIDIA via CUDA) with reduced precision.")
+    parser.add_argument('--detector_model_id', type=str, default=DEFAULT_DETECTOR_MODEL_ID,
+                        help='Hugging Face model ID of the OWL-ViT / OWLv2 detector used with --local.')
+    parser.add_argument('--sam2_model_id', type=str, default=None,
+                        help=f'Hugging Face model ID for SAM 2.1 or EdgeTAM (default: {REMOTE_SAM2_MODEL_ID}, '
+                             f'or {LOCAL_SAM2_MODEL_ID} with --local).')
     parser.add_argument('--tracking_mode', type=str, choices=['image', 'video', 'camera'], default='video', help='SAM 2 tracking implementation.')
     parser.add_argument('--model', type=str, default=None, help='Path to the model planar YAML file. Activates kinematic visualization.')
     parser.add_argument('--disable_suction_cups', action='store_true', help='Disable rendering solid topological visualization of the 3D suction cups.')
     parser.add_argument('-v', '--verbose', action='store_true', help='Enable verbose printouts.')
+
+def resolve_perception_arguments(parser, args):
+    """
+    Fills in model defaults that depend on --local, and rejects --local with --robot_ip:
+    with --local, perception runs on the robot itself and connects to it on 127.0.0.1.
+    """
+    if args.sam2_model_id is None:
+        args.sam2_model_id = LOCAL_SAM2_MODEL_ID if args.local else REMOTE_SAM2_MODEL_ID
+    if args.local and getattr(args, 'robot_ip', None) is not None:
+        parser.error("--local runs on the robot and connects to it on this computer; do not pass --robot_ip with it.")
+    return args
 
 def resolve_model_path(args, robot_id):
     """

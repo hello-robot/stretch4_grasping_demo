@@ -7,8 +7,8 @@ class UIManager:
         self.windows_resized = set()
         self.molmo_window_height = 0
 
-    def create_molmo_ui(self, scaled_color_image, generated_text, object_description, pt_scaled, state_name):
-        return vu.create_text_visualization(scaled_color_image, generated_text, object_description, point=pt_scaled, state_name=state_name)
+    def create_molmo_ui(self, scaled_color_image, generated_text, object_description, pt_scaled, state_name, detector_name='Molmo 2'):
+        return vu.create_text_visualization(scaled_color_image, generated_text, object_description, point=pt_scaled, state_name=state_name, detector_name=detector_name)
         
     def overlay_tracking(self, scaled_color_image, last_mask, centroid, state_name, median_depth, v_desired, rot_change, target_grasp, scaled_camera_info, estimator_name):
         if self.args.display_scale != 1.0:

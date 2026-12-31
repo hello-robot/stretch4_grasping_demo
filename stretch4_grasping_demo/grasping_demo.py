@@ -8,8 +8,7 @@ import zmq
 import numpy as np
 
 # Utilities
-from stretch4_grasping_demo import vlm_utils as vlm
-from stretch4_grasping_demo import sam2_utils as sam2
+from stretch4_grasping_demo import perception_models
 from stretch4_grasping_demo import visualization_utils as vu
 from stretch4_compliant_gripper.visualization_utils import draw_predicted_frames
 from stretch4_grasping_demo import visual_servo_fsm_params as vp
@@ -53,6 +52,7 @@ def main():
     vu.add_display_scale_argument(parser)
     nu.add_network_args(parser, ports=['images', 'cmd'], connect_to='robot')
     args = parser.parse_args()
+    args = shared_arguments.resolve_perception_arguments(parser, args)
 
     # Setup Sockets
     sub_context = zmq.Context()
@@ -83,15 +83,14 @@ def main():
 
     args = shared_arguments.resolve_model_path(args, robot_id)
 
-    # Load SAM 2
-    sam2_model, sam2_processor = sam2.load_sam2_model(args.sam2_model_id, args.tracking_mode)
-    if sam2_model is None:
+    # Load the tracker (SAM 2.1, or EdgeTAM with --local)
+    tracker = perception_models.load_tracker(args)
+    if tracker is None:
         return
-    tracker = sam2.SAM2Tracker((sam2_model, sam2_processor), args.tracking_mode)
 
-    # Load Molmo 2
-    molmo_proc, molmo_model = vlm.load_molmo_model()
-    if not molmo_model or not molmo_proc:
+    # Load the object finder (Molmo 2, or an open-vocabulary detector with --local)
+    object_detector = perception_models.load_detector(args)
+    if object_detector is None:
         return
 
     # Visualizer & Detector
@@ -119,11 +118,12 @@ def main():
     # Setup Managers and Pipelines
     fingertip_pose_estimator = FingertipPoseEstimator(visualizer, detector, mirror_config)
     swept_volume_processor = SweptVolumeProcessor(visualizer, args)
-    perception_pipeline = PerceptionPipeline(tracker, grasp_estimator, molmo_proc, molmo_model, args)
+    perception_pipeline = PerceptionPipeline(tracker, grasp_estimator, object_detector, args)
     ui_manager = UIManager(args)
 
     # Initialize FSM Engine
-    fsm = VisualServoFSM(cmd_socket, args)
+    # Gripper position commands are scaled to the gripper the fingertip model was calibrated on (e.g. SG4 V2)
+    fsm = VisualServoFSM(cmd_socket, args, gripper_range=visualizer.position_range)
     reconstructor = tu.JointStateHistory(maxlen=400, warn_on_discontinuity=False)
 
     print("====================================")

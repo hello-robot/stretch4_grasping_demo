@@ -6,39 +6,25 @@ from stretch4_grasping_demo import visual_servo_fsm_params as vp
 from stretch4_grasping_demo.perception_utils import get_median_object_depth
 
 class PerceptionPipeline:
-    def __init__(self, tracker, grasp_estimator, molmo_proc, molmo_model, args):
+    def __init__(self, tracker, grasp_estimator, detector, args):
+        """detector finds the target object: a vlm_utils.MolmoPointer or an open_vocab_detector.OpenVocabDetector."""
         self.tracker = tracker
         self.grasp_estimator = grasp_estimator
-        self.molmo_proc = molmo_proc
-        self.molmo_model = molmo_model
+        self.detector = detector
         self.args = args
 
-    def run_molmo_detection(self, rgb_image, object_description):
-        from PIL import Image
-        pil_image = Image.fromarray(rgb_image)
-        width, height = pil_image.size
-        
-        molmo_prompt = vlm.get_molmo_pointing_prompt(object_description)
-        inputs = self.molmo_proc(images=[pil_image], text=molmo_prompt, return_tensors="pt")
-        inputs = {k: v.to(self.molmo_model.device) for k, v in inputs.items()}
-        if "pixel_values" in inputs:
-            inputs["pixel_values"] = inputs["pixel_values"].to(self.molmo_model.dtype)
+    def run_object_detection(self, rgb_image, object_description, depth_image=None):
+        """
+        Returns (target_point, target_box, pt_scaled, text): the target pixel and box (the box is
+        None for Molmo 2), the target pixel scaled for display, and the detector's response.
+        """
+        target_point, target_box, generated_text = self.detector.detect(rgb_image, object_description, depth_image)
+        print(f"[FIND_OBJECT] {self.detector.name} response: {generated_text}")
 
-        output_ids = self.molmo_model.generate(**inputs, max_new_tokens=200, stop_strings=["<|endoftext|>"], tokenizer=self.molmo_proc.tokenizer)
-        generated_tokens = output_ids[0, inputs['input_ids'].size(1):]
-        generated_text = self.molmo_proc.tokenizer.decode(generated_tokens, skip_special_tokens=True)
-        
-        print(f"[FIND_OBJECT] Molmo response: {generated_text}")
-        
         pt_scaled = None
-        target_point = None
-        if "not found" not in generated_text.lower():
-            pts = vlm.extract_points(generated_text, width, height)
-            if len(pts) > 0:
-                target_point = pts[0]
-                pt_scaled = (int(target_point[0] * self.args.display_scale), int(target_point[1] * self.args.display_scale))
-                
-        return target_point, pt_scaled, generated_text
+        if target_point is not None:
+            pt_scaled = (int(target_point[0] * self.args.display_scale), int(target_point[1] * self.args.display_scale))
+        return target_point, target_box, pt_scaled, generated_text
 
     def update_tracking_and_grasp(self, fsm, rgb_image, depth_image, rgb_camera_info, H, W):
         last_mask, target_lost = self.tracker.update_tracking(rgb_image)

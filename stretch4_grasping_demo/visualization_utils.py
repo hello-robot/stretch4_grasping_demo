@@ -47,7 +47,7 @@ def overlay_mask(image, mask, centroid=None):
         
     return overlay
 
-def create_text_visualization(image, text, object_description, point=None, state_name=None):
+def create_text_visualization(image, text, object_description, point=None, state_name=None, detector_name='Molmo 2'):
     H, W = image.shape[:2]
     text_panel_h = 130
     panel = np.zeros((text_panel_h, W, 3), dtype=np.uint8)
@@ -57,7 +57,7 @@ def create_text_visualization(image, text, object_description, point=None, state
     size_obj, _ = cv2.getTextSize(text1, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
     cv2.putText(panel, object_description, (10 + size_obj[0], 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
     
-    text2 = "Molmo 2: "
+    text2 = f"{detector_name}: "
     cv2.putText(panel, text2, (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
     size_molmo, _ = cv2.getTextSize(text2, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
     
