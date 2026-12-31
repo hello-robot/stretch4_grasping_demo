@@ -8,32 +8,29 @@ import zmq
 import numpy as np
 
 # Utilities
-import vlm_utils as vlm
-import sam2_utils as sam2
-import visualization_utils as vu
-from stretch4_gripper_modeling_and_control.visualization_utils import draw_predicted_frames
-import visual_servo_fsm_params as vp
-import shared_arguments
-from stretch4_gripper_modeling_and_control import telemetry_utils as tu
-from visual_servo_fsm import VisualServoFSM, State
-from stretch4_gripper_modeling_and_control.swept_volume_model import SweptVolumeModel
+from stretch4_grasping_demo import vlm_utils as vlm
+from stretch4_grasping_demo import sam2_utils as sam2
+from stretch4_grasping_demo import visualization_utils as vu
+from stretch4_compliant_gripper.visualization_utils import draw_predicted_frames
+from stretch4_grasping_demo import visual_servo_fsm_params as vp
+from stretch4_grasping_demo import shared_arguments
+from stretch4_compliant_gripper import telemetry_utils as tu
+from stretch4_grasping_demo.visual_servo_fsm import VisualServoFSM, State
+from stretch4_compliant_gripper.swept_volume_model import SweptVolumeModel
 
-try:
-    from stretch4_gripper_modeling_and_control import gripper_networking as gn
-except ImportError:
-    pass
+from stretch4_compliant_gripper import network_utils as nu
 
-from stretch4_gripper_modeling_and_control.fingertip_visualizer import FingertipVisualizer
+from stretch4_compliant_gripper.fingertip_visualizer import FingertipVisualizer
 
-from stretch4_gripper_modeling_and_control.fingertip_detector import add_fingertip_detector_args, process_fingertip_detector_args
-from stretch4_gripper_modeling_and_control import gripper_camera as gc
-from stretch4_gripper_modeling_and_control import aruco_to_fingertips as af
+from stretch4_compliant_gripper.fingertip_detector import add_fingertip_detector_args, process_fingertip_detector_args
+from stretch4_compliant_gripper import gripper_camera as gc
+from stretch4_compliant_gripper import aruco_to_fingertips as af
 
 # New Architected Components
-from fingertip_pose_estimator import FingertipPoseEstimator, FingertipEstimationMethod
-from swept_volume_ui import SweptVolumeProcessor
-from perception_pipeline import PerceptionPipeline
-from ui_manager import UIManager
+from stretch4_grasping_demo.fingertip_pose_estimator import FingertipPoseEstimator, FingertipEstimationMethod
+from stretch4_grasping_demo.swept_volume_ui import SweptVolumeProcessor
+from stretch4_grasping_demo.perception_pipeline import PerceptionPipeline
+from stretch4_grasping_demo.ui_manager import UIManager
 
 
 def main():
@@ -54,6 +51,7 @@ def main():
     shared_arguments.add_shared_arguments(parser)
     add_fingertip_detector_args(parser)
     vu.add_display_scale_argument(parser)
+    nu.add_network_args(parser, ports=['images', 'cmd'], connect_to='robot')
     args = parser.parse_args()
 
     # Setup Sockets
@@ -69,13 +67,9 @@ def main():
     cmd_socket.setsockopt(zmq.SNDHWM, 1)
     cmd_socket.setsockopt(zmq.RCVHWM, 1)
     
-    if args.remote:
-        img_address = 'tcp://' + gn.robot_ip + ':' + str(gn.gripper_and_joints_port)
-        cmd_address = 'tcp://*:' + str(gn.gripper_cmd_port)
-    else:
-        img_address = 'tcp://127.0.0.1:' + str(gn.gripper_and_joints_port)
-        cmd_address = 'tcp://127.0.0.1:' + str(gn.gripper_cmd_port)
-        
+    img_address = nu.connect_address(args.robot_ip, args.images_port)
+    # Connecting to a robot over the network means it must be able to connect back for commands
+    cmd_address = nu.bind_address(args.robot_ip is not None, args.cmd_port)
     print(f"Connecting Sub to {img_address} ... Binding Pub to {cmd_address}")
     socket.connect(img_address)
     cmd_socket.bind(cmd_address)
@@ -84,7 +78,7 @@ def main():
     first_msg = socket.recv_pyobj()
     robot_id = first_msg.get('robot_id')
     if not robot_id:
-        raise ValueError("The first telemetry message did not contain a 'robot_id'. Ensure send_gripper_images_and_joint_states.py is up to date.")
+        raise ValueError("The first telemetry message did not contain a 'robot_id'. Ensure stretch_send_gripper_images_and_joint_states is up to date.")
     print(f"Received robot_id '{robot_id}' from telemetry.")
 
     args = shared_arguments.resolve_model_path(args, robot_id)
@@ -113,13 +107,13 @@ def main():
     # Grasp Estimator
     grasp_estimator = None
     if args.grasp_estimator == 'ellipsoid_2d':
-        from grasp_estimators import EllipsoidGraspEstimator
+        from stretch4_grasping_demo.grasp_estimators import EllipsoidGraspEstimator
         grasp_estimator = EllipsoidGraspEstimator(use_3d=False)
     elif args.grasp_estimator == 'ellipsoid_3d':
-        from grasp_estimators import EllipsoidGraspEstimator
+        from stretch4_grasping_demo.grasp_estimators import EllipsoidGraspEstimator
         grasp_estimator = EllipsoidGraspEstimator(use_3d=True)
     elif args.grasp_estimator == 'depth_profile':
-        from grasp_estimators import DepthProfileGraspEstimator
+        from stretch4_grasping_demo.grasp_estimators import DepthProfileGraspEstimator
         grasp_estimator = DepthProfileGraspEstimator()
 
     # Setup Managers and Pipelines

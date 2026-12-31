@@ -12,16 +12,16 @@ The FSM behaviors use three control modes provided by [flying gripper control](h
 * Mode 2: Gripper Frame Projected into the Base Frame Relative Motions
 * Mode 3: Direct Joint-Space Control of the Joints (Relative and Absolute Motions)
 
-More details about the FSM and tunable parameters for the behaviors can be found in [visual_servo_fsm_params.py](visual_servo_fsm_params.py).
+More details about the FSM and tunable parameters for the behaviors can be found in [visual_servo_fsm_params.py](stretch4_grasping_demo/visual_servo_fsm_params.py).
 
 ## Installation
 
 ### Other Dependencies
 
-Please clone and install the following dependencies in the virtual environment associated with this package:
+This package depends on the following Stretch 4 packages, which the installation steps below install in the virtual environment associated with this package:
 
-- `stretch4_flying_gripper`: https://github.com/hello-robot/stretch4_flying_gripper
-- `stretch4_compliant_gripper`: https://github.com/hello-robot/stretch4_compliant_gripper
+- [`stretch4_flying_gripper`](https://github.com/hello-robot/stretch4_flying_gripper), installed with `pip install hello-robot-stretch4-flying-gripper`
+- [`stretch4_compliant_gripper`](https://github.com/hello-robot/stretch4_compliant_gripper), cloned next to this repository and installed in editable mode
 
 
 > [!NOTE]
@@ -41,29 +41,29 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 2. Install Standard Dependencies
+### 2. Install Stretch 4 Packages
 
-Install the remaining required packages using the provided `requirements.txt`:
+Install the flying gripper package, then the compliant gripper package in editable mode:
 
 ```bash
-pip install -r requirements.txt
+pip install hello-robot-stretch4-flying-gripper
 ```
-
-### 3. Install Local Repositories
-
-Install the related Stretch 4 packages in editable mode:
 
 ```bash
 pip install -e ../stretch4_compliant_gripper/
 ```
 
+### 3. Install This Package
+
+Install this package in editable mode, which also installs its remaining dependencies:
+
 ```bash
-pip install -e ../stretch4_flying_gripper/
+pip install -e .
 ```
 
 ## Installation on Remote Desktop (Ubuntu 24.04 + RTX 5090)
 
-Install both the standard package requirements and the visual servoing perception system packages on your desktop computer. The visual servoing perception system used by `grasping_demo.py` and `recv_and_molmo_sam2_gripper_images.py` requires a powerful GPU. These instructions are tailored for an NVIDIA GeForce RTX 5090 running on Ubuntu 24.04.
+Install both the standard package requirements and the visual servoing perception system packages on your desktop computer. The visual servoing perception system used by `stretch_grasping_demo` and `stretch_recv_and_molmo_sam2_gripper_images` requires a powerful GPU. These instructions are tailored for an NVIDIA GeForce RTX 5090 running on Ubuntu 24.04.
 
 ### 1. Create a Virtual Environment
 
@@ -89,24 +89,24 @@ pip install --pre --force-reinstall torch torchvision torchaudio
 
 *(Note: Once a stable release of PyTorch with built-in cu128 or higher support becomes available, you can replace this with the standard stable installation command.)*
 
-### 3. Install Standard Dependencies
+### 3. Install Stretch 4 Packages
 
-Install the remaining required packages using the provided `requirements.txt`:
+Install the flying gripper package, then the compliant gripper package in editable mode:
 
 ```bash
-pip install -r requirements.txt
+pip install hello-robot-stretch4-flying-gripper
 ```
-
-### 4. Install Local Repositories
-
-Install the related Stretch 4 packages in editable mode:
 
 ```bash
 pip install -e ../stretch4_compliant_gripper/
 ```
 
+### 4. Install This Package
+
+Install this package in editable mode, which also installs its remaining dependencies and the `stretch_grasping_demo` and `stretch_recv_and_molmo_sam2_gripper_images` commands:
+
 ```bash
-pip install -e ../stretch4_flying_gripper/
+pip install -e .
 ```
 
 
@@ -116,21 +116,15 @@ pip install -e ../stretch4_flying_gripper/
 
 This grasping demo relies on a high-bandwidth, low-latency connection between the robot and the remote computer. A dedicated, high-performance WiFi access point is recommended.
 
-After you have ensured that the robot and the remote computer are connected and able to communicate with each other, you can proceed to edit the IP addresses in `gripper_networking.py` to match the robot's IP address and the remote computer's IP address. 
+After you have ensured that the robot and the remote computer are connected and able to communicate with each other, note the IP address of each machine. The commands below take them as arguments:
 
-This file should be edited on both the robot and the remote computer. The file is in the `src/stretch4_compliant_gripper/` directory of the stretch4_compliant_gripper repository.
+- `--robot_ip <robot_ip>` is the robot's IP address, given to the desktop commands that receive the robot's images.
+- `--remote_computer_ip <desktop_ip>` is the desktop's IP address, given to the robot's command receiver.
+- `--remote` makes the robot's image sender, and the desktop's gamepad sender, listen on all network interfaces so the other machine can connect, instead of only on `127.0.0.1`.
 
-You can see the file on GitHub via the following link: 
+`stretch_grasping_demo` both receives the robot's images and sends it commands, so given `--robot_ip` it also listens for the robot's command receiver on all network interfaces.
 
-[stretch4_compliant_gripper/src/stretch4_gripper_modeling_and_control/gripper_networking.py](https://github.com/hello-robot/stretch4_compliant_gripper/blob/main/src/stretch4_gripper_modeling_and_control/gripper_networking.py)
-
-The two variable to change are at the top of the file, as shown in the following excerpt:
-
-```bash
-# Set these values for your network
-robot_ip = '100.90.83.97'
-remote_computer_ip = '100.69.89.24'
-```
+The ports default to 4409 (images and joint states) and 4407 (gripper commands), and can be changed with `--images_port` and `--cmd_port` on both machines. Make sure a firewall does not block them, e.g. `sudo ufw allow 4409/tcp`.
 
 Once networking is configured, you can proceed to copy the gripper calibration files from the robot to the remote computer.
 
@@ -139,24 +133,24 @@ Once networking is configured, you can proceed to copy the gripper calibration f
 On your remote computer, run the following script to copy the gripper calibration files from the robot to the desktop:
 
 ```bash
-python3 ../stretch4_compliant_gripper/sync_calibration_models.py
+stretch_sync_calibration_models --robot_ip <robot_ip>
 ```
 
-This tool automatically connects to the robot using the IP specified in `gripper_networking.py`, downloads the calibration files in a single `scp` command (minimizing password prompts), and extracts the correct `HELLO_FLEET_ID` directly from the downloaded data. It then automatically organizes the models into your desktop's local `~/stretch_user/<robot_id>/calibration_gripper` directory, keeping both machines in sync without requiring you to manually specify the robot's ID.
+This tool connects to the robot at the given IP address, downloads the calibration files in a single `scp` command (minimizing password prompts), and extracts the correct `HELLO_FLEET_ID` directly from the downloaded data. It then automatically organizes the models into your desktop's local `~/stretch_user/<robot_id>/calibration_gripper` directory, keeping both machines in sync without requiring you to manually specify the robot's ID.
 
 
 ### Start Robot-Side Services
 
-On the Stretch robot (in the `stretch4_compliant_gripper` repository directory), open two separate terminals and run:
+On the Stretch robot, open two separate terminals and run:
 
 **Terminal 1 (Receive Commands):**
 ```bash
-python3 recv_and_execute_gripper_commands.py --remote
+stretch_recv_and_execute_gripper_commands --remote_computer_ip <desktop_ip>
 ```
 
 **Terminal 2 (Publish Images & States):**
 ```bash
-python3 send_gripper_images_and_joint_states.py --remote
+stretch_send_gripper_images_and_joint_states --remote
 ```
 
 ### Test the Perception System (Desktop)
@@ -169,7 +163,7 @@ While the script is running, you can move the object around, occlude it, deform 
 
 ```bash
 source ~/repos/stretch4_grasping_demo/.venv/bin/activate
-python3 recv_and_molmo_sam2_gripper_images.py --remote OBJECT_DESCRIPTION
+stretch_recv_and_molmo_sam2_gripper_images --robot_ip <robot_ip> OBJECT_DESCRIPTION
 ```
 
 The object description text is used to prompt the Molmo 2 VLM. Examples of object descriptions that have been used successfully follow.
@@ -184,7 +178,7 @@ The object description text is used to prompt the Molmo 2 VLM. Examples of objec
 
 **The VLM Prompt**
 
-The full Molmo 2 prompt is defined by the `get_molmo_pointing_prompt(object_description)` function in [vlm_utils.py](vlm_utils.py). Advanced users can edit this prompt to better match their application.
+The full Molmo 2 prompt is defined by the `get_molmo_pointing_prompt(object_description)` function in [vlm_utils.py](stretch4_grasping_demo/vlm_utils.py). Advanced users can edit this prompt to better match their application.
 
 ### Run Visual Servoing (Desktop)
 
@@ -198,7 +192,7 @@ Then, in a terminal on your remote desktop, activate the environment and run the
 
 ```bash
 source ~/repos/stretch4_grasping_demo/.venv/bin/activate
-python3 grasping_demo.py --remote OBJECT_DESCRIPTION
+stretch_grasping_demo --robot_ip <robot_ip> OBJECT_DESCRIPTION
 ```
 
 **Optional Arguments:**
@@ -207,9 +201,8 @@ python3 grasping_demo.py --remote OBJECT_DESCRIPTION
 
 ### Testing Manual Gripper Control (Optional)
 
-To test the gripper control manually, you can plug a gamepad dongle into the desktop and run the `send_gripper_commands.py` script from the installed model repository:
+To test the gripper control manually, you can plug a gamepad dongle into the desktop and run the `stretch_send_gripper_commands` command from the `stretch4_compliant_gripper` package:
 
 ```bash
-cd ../stretch4_compliant_gripper
-python3 send_gripper_commands.py --remote
+stretch_send_gripper_commands --remote
 ```

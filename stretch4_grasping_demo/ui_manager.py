@@ -1,5 +1,5 @@
 import cv2
-import visualization_utils as vu
+from stretch4_grasping_demo import visualization_utils as vu
 
 class UIManager:
     def __init__(self, args):

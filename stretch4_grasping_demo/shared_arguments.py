@@ -3,7 +3,6 @@ import os
 
 def add_shared_arguments(parser: argparse.ArgumentParser):
     parser.add_argument('object_description', type=str, help='Text description of the object to track')
-    parser.add_argument('-r', '--remote', action='store_true', help='Use this argument when running the code on a remote computer. Configure gripper_networking.py first.')
     parser.add_argument('--sam2_model_id', type=str, default='facebook/sam2.1-hiera-large', help='Hugging Face model ID for SAM 2.1')
     parser.add_argument('--tracking_mode', type=str, choices=['image', 'video', 'camera'], default='video', help='SAM 2 tracking implementation.')
     parser.add_argument('--model', type=str, default=None, help='Path to the model planar YAML file. Activates kinematic visualization.')
@@ -26,7 +25,7 @@ def resolve_model_path(args, robot_id):
 
     if getattr(args, 'model', None) is None:
         try:
-            from stretch4_gripper_modeling_and_control import calibration_utils as cu
+            from stretch4_compliant_gripper import calibration_utils as cu
             args.model = cu.get_default_model_path()
             if args.model:
                 print(f"No model path provided. Defaulting to fleet calibration: {args.model}")
