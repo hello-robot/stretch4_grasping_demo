@@ -77,7 +77,17 @@ KP_ROLL = 1.5
 # Control Mode: 1 (Gripper Frame Relative IK)
 # Transition Criteria: Gripper pos_pct must be >= INITIALIZE_TARGET_POS_PCT.
 
-# Target percentage for gripper aperture opening (100% is fully open)
+# Gripper position (pos_pct) parameters in this file are tuned for SG4 V1, whose pos_pct
+# runs from -100 (closed) to 300 (open). The FSM converts them to the gripper the
+# calibrated fingertip model was fit on (e.g. SG4 V2 runs from -100 to ~1056): absolute
+# positions map to the same fraction of travel, and tolerances and step sizes scale
+# with the span. See VisualServoFSM.gripper_pct() and gripper_pct_delta().
+V1_GRIPPER_PCT_RANGE = (-100.0, 300.0)
+
+# Gripper position to open to (SG4 V1 pct: 100 is half of the gripper's travel)
+INITIALIZE_OPEN_POS_PCT = 100.0
+
+# Gripper position that counts as open enough to move on (SG4 V1 pct)
 INITIALIZE_TARGET_POS_PCT = 90.0
 
 # Speed command for opening the gripper

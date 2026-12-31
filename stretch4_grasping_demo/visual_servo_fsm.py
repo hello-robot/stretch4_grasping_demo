@@ -47,13 +47,13 @@ class InitializeState(BaseState):
         display_image = context.get('display_image')
         import cv2
 
-        if closest_joint_state is not None and closest_joint_state['gripper']['pos_pct'] >= vp.INITIALIZE_TARGET_POS_PCT:
+        if closest_joint_state is not None and closest_joint_state['gripper']['pos_pct'] >= fsm.gripper_pct(vp.INITIALIZE_TARGET_POS_PCT):
             return State.FIND_OBJECT, {'display_image': display_image}
         else:
             cmd = {
                 'v_desired': [0.0, 0.0, 0.0],
                 'rot_change': [0.0, 0.0, 0.0],
-                'grip': {'pos_pct': 100.0, 'speed': vp.INITIALIZE_SPEED, 'accel': vp.INITIALIZE_ACCEL},
+                'grip': {'pos_pct': fsm.gripper_pct(vp.INITIALIZE_OPEN_POS_PCT), 'speed': vp.INITIALIZE_SPEED, 'accel': vp.INITIALIZE_ACCEL},
                 'control_mode': 3
             }
             fsm.cmd_socket.send_pyobj(cmd)
@@ -73,15 +73,17 @@ class FindObjectState(BaseState):
         perception_pipeline = context['perception_pipeline']
         tracker = context['tracker']
         
-        target_point, pt_scaled, generated_text = perception_pipeline.run_molmo_detection(rgb_image, fsm.args.object_description)
+        target_point, target_box, pt_scaled, generated_text = perception_pipeline.run_object_detection(
+            rgb_image, fsm.args.object_description, context.get('depth_image'))
         
         next_state = None
         if target_point is not None:
             print(f"Found object at target point: {target_point}. Initializing SAM 2 tracking...")
-            tracker.initialize_tracking(rgb_image, target_point)
+            tracker.initialize_tracking(rgb_image, target_point, box=target_box)
             next_state = State.LOOK_AT_OBJECT
             
-        molmo_display_image = ui_manager.create_molmo_ui(scaled_color_image, generated_text, fsm.args.object_description, pt_scaled, fsm.current_state.name)
+        molmo_display_image = ui_manager.create_molmo_ui(scaled_color_image, generated_text, fsm.args.object_description, pt_scaled, fsm.current_state.name,
+                                                         detector_name=perception_pipeline.detector.name)
         return next_state, {'molmo_display_image': molmo_display_image}
 
 class TrackingState(BaseState):
@@ -576,7 +578,7 @@ class PreGraspState(TrackingState):
             
             grip_cmd = {'pos_pct': target_pre_pos_pct, 'speed': vp.PRE_GRASP_FF_SPEED, 'accel': vp.PRE_GRASP_FF_ACCEL}
             
-            if abs(diff) <= vp.PRE_GRASP_TOLERANCE_PCT and np.linalg.norm(rot_change[:2]) < vp.LOOK_AT_ROT_VEL_TOLERANCE:
+            if abs(diff) <= fsm.gripper_pct_delta(vp.PRE_GRASP_TOLERANCE_PCT) and np.linalg.norm(rot_change[:2]) < vp.LOOK_AT_ROT_VEL_TOLERANCE:
                 self.pre_grasp_settle_frames += 1
                 if self.pre_grasp_settle_frames >= vp.PRE_GRASP_SETTLE_FRAMES:
                     next_state = State.APPROACH_GRASP
@@ -629,8 +631,9 @@ class ApproachGraspState(TrackingState):
             current_pct = closest_joint_state['gripper']['pos_pct']
             diff = current_pct - target_pre_pos_pct
             
-            if abs(diff) > vp.APERTURE_FEEDBACK_DEADBAND_PCT:
-                disp = np.clip(-diff, -vp.PRE_GRASP_MAX_DISP, vp.PRE_GRASP_MAX_DISP)
+            if abs(diff) > fsm.gripper_pct_delta(vp.APERTURE_FEEDBACK_DEADBAND_PCT):
+                max_disp = fsm.gripper_pct_delta(vp.PRE_GRASP_MAX_DISP)
+                disp = np.clip(-diff, -max_disp, max_disp)
                 grip_cmd = {'pos_pct_disp': float(disp), 'speed': vp.PRE_GRASP_SPEED, 'accel': vp.PRE_GRASP_ACCEL}
 
             if fingertip_center_3d is not None:
@@ -657,7 +660,7 @@ class ApproachGraspState(TrackingState):
 
                 if (left_ft_z > target_grasp.left_contact_3d[2] + vp.APPROACH_GRASP_DEPTH_MARGIN_M) and (right_ft_z > target_grasp.right_contact_3d[2] + vp.APPROACH_GRASP_DEPTH_MARGIN_M):
                     fsm.exec_grasp_width = target_grasp.grasp_width
-                    fsm.target_close_pos_pct = vp.DEFAULT_CLOSE_POS_PCT
+                    fsm.target_close_pos_pct = fsm.gripper_pct(vp.DEFAULT_CLOSE_POS_PCT)
                     next_state = State.EXECUTE_GRASP
 
         cmd = {
@@ -695,10 +698,11 @@ class ExecuteGraspState(TrackingState):
         
         if closest_joint_state is not None:
             current_pct = closest_joint_state['gripper']['pos_pct']
-            diff = current_pct - getattr(fsm, 'target_close_pos_pct', vp.DEFAULT_CLOSE_POS_PCT)
+            diff = current_pct - getattr(fsm, 'target_close_pos_pct', fsm.gripper_pct(vp.DEFAULT_CLOSE_POS_PCT))
             
-            if diff > vp.EXECUTE_GRASP_DEADBAND:
-                disp = np.clip(-diff, -vp.EXECUTE_GRASP_MAX_DISP, vp.EXECUTE_GRASP_MAX_DISP)
+            if diff > fsm.gripper_pct_delta(vp.EXECUTE_GRASP_DEADBAND):
+                max_disp = fsm.gripper_pct_delta(vp.EXECUTE_GRASP_MAX_DISP)
+                disp = np.clip(-diff, -max_disp, max_disp)
                 grip_cmd = {'pos_pct_disp': float(disp), 'speed': vp.EXECUTE_GRASP_SPEED, 'accel': vp.EXECUTE_GRASP_ACCEL}
             
             # Deflection force control check
@@ -731,7 +735,7 @@ class ExecuteGraspState(TrackingState):
                     self.exec_last_pct = current_pct
                     self.exec_stall_time = time.time()
                 
-                if abs(current_pct - self.exec_last_pct) > vp.EXEC_STALL_DIFF_PCT:
+                if abs(current_pct - self.exec_last_pct) > fsm.gripper_pct_delta(vp.EXEC_STALL_DIFF_PCT):
                     self.exec_last_pct = current_pct
                     self.exec_stall_time = time.time()
                 elif time.time() - self.exec_stall_time > vp.EXEC_STALL_TIME_S:
@@ -824,9 +828,18 @@ class LostObjectState(BaseState):
         return None, {}
 
 class VisualServoFSM:
-    def __init__(self, cmd_socket, args):
+    def __init__(self, cmd_socket, args, gripper_range=None):
+        """
+        gripper_range: (closed, open) pos_pct of the gripper the fingertip model was calibrated
+        on, e.g. FingertipVisualizer.position_range. Defaults to SG4 V1's range.
+        """
         self.cmd_socket = cmd_socket
         self.args = args
+        self.gripper_range = tuple(float(v) for v in (gripper_range or vp.V1_GRIPPER_PCT_RANGE))
+        v1_closed, v1_open = vp.V1_GRIPPER_PCT_RANGE
+        self.gripper_pct_scale = (self.gripper_range[1] - self.gripper_range[0]) / (v1_open - v1_closed)
+        print(f"FSM: gripper pos_pct range {self.gripper_range[0]:g} to {self.gripper_range[1]:g} "
+              f"({self.gripper_pct_scale:.2f}x the SG4 V1 range the gripper parameters are tuned for).")
         self.state_instances = {
             State.INITIALIZE: InitializeState(),
             State.FIND_OBJECT: FindObjectState(),
@@ -872,10 +885,20 @@ class VisualServoFSM:
         self.send_zero_command()
         print("Object was lost. Exiting the program.")
         
+    def gripper_pct(self, v1_pct):
+        """Converts an absolute SG4 V1 pos_pct to the same fraction of travel of this gripper."""
+        return self.gripper_range[0] + (v1_pct - vp.V1_GRIPPER_PCT_RANGE[0]) * self.gripper_pct_scale
+
+    def gripper_pct_delta(self, v1_delta):
+        """Converts an SG4 V1 pos_pct difference (a tolerance or step) to this gripper's pct."""
+        return v1_delta * self.gripper_pct_scale
+
     def calculate_pos_pct_for_aperture(self, visualizer, target_aperture):
         best_pct = 0.0
         min_diff = float('inf')
-        for pct in np.linspace(300, -100, 400):
+        closed, opened = self.gripper_range
+        # About 1 pct resolution over the gripper's whole range (400 samples for SG4 V1)
+        for pct in np.linspace(opened, closed, int(round(opened - closed))):
             pos_l, _ = visualizer.predict('left', pct, 'closing')
             pos_r, _ = visualizer.predict('right', pct, 'closing')
             if pos_l is not None and pos_r is not None:

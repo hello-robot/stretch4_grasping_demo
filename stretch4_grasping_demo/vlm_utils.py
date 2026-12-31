@@ -119,3 +119,43 @@ def get_molmo_pointing_prompt(object_description):
         "Return ONLY the XML <points> coordinates for a single object or return ‘Object not found.’ "
         "Do not include any descriptive text."
     )
+
+
+class MolmoPointer:
+    """
+    Finds the object described by text by asking Molmo 2 to point to it. Has the same
+    detect() interface as OpenVocabDetector.
+    """
+    name = 'Molmo 2'
+
+    def __init__(self, processor, model):
+        self.processor = processor
+        self.model = model
+
+    def detect(self, rgb_image, object_description, depth_image=None):
+        """
+        Returns (point, box, text): the pixel (x, y) Molmo 2 pointed to, or None, then
+        None (Molmo 2 gives no box), then Molmo 2's raw response. depth_image is unused:
+        the prompt asks Molmo 2 to choose the closest object itself.
+        """
+        from PIL import Image
+        pil_image = Image.fromarray(rgb_image)
+        width, height = pil_image.size
+
+        molmo_prompt = get_molmo_pointing_prompt(object_description)
+        inputs = self.processor(images=[pil_image], text=molmo_prompt, return_tensors="pt")
+        inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
+        if "pixel_values" in inputs:
+            inputs["pixel_values"] = inputs["pixel_values"].to(self.model.dtype)
+
+        with torch.inference_mode():
+            output_ids = self.model.generate(**inputs, max_new_tokens=200, stop_strings=["<|endoftext|>"], tokenizer=self.processor.tokenizer)
+        generated_tokens = output_ids[0, inputs['input_ids'].size(1):]
+        generated_text = self.processor.tokenizer.decode(generated_tokens, skip_special_tokens=True)
+
+        target_point = None
+        if "not found" not in generated_text.lower():
+            pts = extract_points(generated_text, width, height)
+            if len(pts) > 0:
+                target_point = pts[0]
+        return target_point, None, generated_text

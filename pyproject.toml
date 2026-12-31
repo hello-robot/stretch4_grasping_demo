@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hello-robot-stretch4-grasping-demo"
 version = "0.1.0"
-description = "Visual servoing grasping demo for Stretch 4 using Molmo 2 and SAM 2 with the gripper camera."
+description = "Visual servoing grasping demo for Stretch 4 using Molmo 2 and SAM 2 (or OWLv2 and EdgeTAM on the robot) with the gripper camera."
 readme = "README.md"
 requires-python = ">=3.10"
 # torch is not listed: install the build that matches your GPU first (see README).
@@ -15,13 +15,15 @@ dependencies = [
     "Pillow",
     "pyyaml",
     "pyzmq",
-    # Molmo 2 dependencies
+    # Molmo 2 dependencies (Molmo 2 needs transformers < 5; SAM 2 video tracking and EdgeTAM need >= 4.57)
     "requests",
-    "transformers<5.0",
+    "transformers>=4.57,<5.0",
     "accelerate",
     "einops",
-    # Install from https://github.com/hello-robot/stretch4_compliant_gripper
-    "hello-robot-stretch4-compliant-gripper",
+    # EdgeTAM image backbone, used with --local
+    "timm",
+    "hello-robot-stretch4-compliant-gripper @ git+https://github.com/hello-robot/stretch4_compliant_gripper.git",
+    "hello-robot-stretch4-flying-gripper @ git+https://github.com/hello-robot/stretch4_flying_gripper.git",
 ]
 
 [project.urls]
