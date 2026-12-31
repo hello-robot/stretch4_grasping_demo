@@ -22,8 +22,8 @@ dependencies = [
     "einops",
     # EdgeTAM image backbone, used with --local
     "timm",
-    # Install from https://github.com/hello-robot/stretch4_compliant_gripper
-    "hello-robot-stretch4-compliant-gripper",
+    "hello-robot-stretch4-compliant-gripper @ git+https://github.com/hello-robot/stretch4_compliant_gripper.git",
+    "hello-robot-stretch4-flying-gripper @ git+https://github.com/hello-robot/stretch4_flying_gripper.git",
 ]
 
 [project.urls]

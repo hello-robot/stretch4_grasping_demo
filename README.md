@@ -22,8 +22,10 @@ More details about the FSM and tunable parameters for the behaviors can be found
 
 This package depends on the following Stretch 4 packages, which the installation steps below install in the virtual environment associated with this package:
 
-- [`stretch4_flying_gripper`](https://github.com/hello-robot/stretch4_flying_gripper), installed with `pip install hello-robot-stretch4-flying-gripper`
-- [`stretch4_compliant_gripper`](https://github.com/hello-robot/stretch4_compliant_gripper), cloned next to this repository and installed in editable mode
+- [`stretch4_flying_gripper`](https://github.com/hello-robot/stretch4_flying_gripper), installed from its `main` branch on GitHub
+- [`stretch4_compliant_gripper`](https://github.com/hello-robot/stretch4_compliant_gripper), installed from its `feature/automated_calibration` branch on GitHub
+
+`pip install -e .` installs both, so you do not need to clone them. To develop against a local clone instead, install it in editable mode after this package, e.g. `pip install -e ../stretch4_compliant_gripper/`.
 
 
 > [!NOTE]
@@ -43,21 +45,9 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 2. Install Stretch 4 Packages
+### 2. Install This Package
 
-Install the flying gripper package, then the compliant gripper package in editable mode:
-
-```bash
-pip install hello-robot-stretch4-flying-gripper
-```
-
-```bash
-pip install -e ../stretch4_compliant_gripper/
-```
-
-### 3. Install This Package
-
-Install this package in editable mode, which also installs its remaining dependencies:
+Install this package in editable mode, which also installs its remaining dependencies, including the Stretch 4 packages from GitHub:
 
 ```bash
 pip install -e .
@@ -91,21 +81,9 @@ pip install --pre --force-reinstall torch torchvision torchaudio
 
 *(Note: Once a stable release of PyTorch with built-in cu128 or higher support becomes available, you can replace this with the standard stable installation command.)*
 
-### 3. Install Stretch 4 Packages
+### 3. Install This Package
 
-Install the flying gripper package, then the compliant gripper package in editable mode:
-
-```bash
-pip install hello-robot-stretch4-flying-gripper
-```
-
-```bash
-pip install -e ../stretch4_compliant_gripper/
-```
-
-### 4. Install This Package
-
-Install this package in editable mode, which also installs its remaining dependencies and the `stretch_grasping_demo` and `stretch_recv_and_molmo_sam2_gripper_images` commands:
+Install this package in editable mode, which also installs its remaining dependencies (including the Stretch 4 packages from GitHub) and the `stretch_grasping_demo` and `stretch_recv_and_molmo_sam2_gripper_images` commands:
 
 ```bash
 pip install -e .
@@ -140,8 +118,6 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu
-pip install hello-robot-stretch4-flying-gripper
-pip install -e ../stretch4_compliant_gripper/
 pip install -e .
 ```
 
